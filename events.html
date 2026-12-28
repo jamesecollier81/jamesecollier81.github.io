@@ -35,10 +35,10 @@
       content: '';
       position: fixed;
       inset: 0;
-      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E")
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='1'/%3E%3C/svg%3E");
       pointer-events: none;
       z-index: 0;
-      opacity: 0.4;
+      opacity: 0.06;
     }
 
     * { position: relative; z-index: 1; }
@@ -76,54 +76,6 @@
       color: var(--muted);
       letter-spacing: 0.04em;
     }
-
-    .refresh-btn {
-      background: none;
-      border: 1px solid var(--border);
-      color: var(--muted);
-      padding: 5px 12px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 0.75rem;
-      font-family: 'DM Mono', monospace;
-      letter-spacing: 0.04em;
-      transition: all 0.15s;
-    }
-
-    .refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
-
-    /* Filter bar */
-    .filter-bar {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 32px;
-      align-items: center;
-    }
-
-    .filter-label {
-      font-size: 0.7rem;
-      color: var(--muted);
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      margin-right: 4px;
-    }
-
-    .cat-chip {
-      padding: 3px 10px;
-      border-radius: 4px;
-      font-size: 0.7rem;
-      font-family: 'DM Mono', monospace;
-      font-weight: 500;
-      cursor: pointer;
-      border: 1px solid transparent;
-      opacity: 0.4;
-      transition: opacity 0.15s;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-    }
-
-    .cat-chip.active { opacity: 1; }
 
     /* Section headers */
     .section {
@@ -184,14 +136,14 @@
     }
 
     /* Cards */
-    .cards { display: flex; flex-direction: column; gap: 8px; }
+    .cards { display: flex; flex-direction: column; gap: 6px; }
 
     .event-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-left: 3px solid transparent;
-      border-radius: 10px;
-      padding: 14px 16px;
+      border-radius: 8px;
+      padding: 8px 14px;
       display: flex;
       gap: 14px;
       align-items: flex-start;
@@ -236,7 +188,7 @@
     }
 
     .date-block .day {
-      font-size: 1.6rem;
+      font-size: 1.25rem;
       font-family: 'Fraunces', serif;
       font-weight: 600;
       line-height: 1;
@@ -246,8 +198,8 @@
     .date-block .end-date {
       font-size: 0.6rem;
       color: var(--muted);
-      margin-top: 3px;
-      line-height: 1.3;
+      margin-top: 2px;
+      line-height: 1.2;
     }
 
     .on-now-card .date-block .day { color: var(--on-now); }
@@ -258,11 +210,9 @@
     .event-name {
       font-size: 0.92rem;
       font-weight: 500;
-      margin-bottom: 4px;
+      margin-bottom: 2px;
       color: var(--text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      overflow-wrap: anywhere;
     }
 
     .event-name a { color: inherit; text-decoration: none; }
@@ -279,7 +229,7 @@
     .event-notes {
       font-size: 0.72rem;
       color: var(--muted);
-      margin-top: 5px;
+      margin-top: 2px;
       font-style: italic;
     }
 
@@ -288,7 +238,7 @@
       display: flex;
       flex-direction: column;
       align-items: flex-end;
-      gap: 6px;
+      gap: 4px;
       flex-shrink: 0;
     }
 
@@ -415,14 +365,8 @@
   <div class="wordmark">KC <span>Events</span></div>
   <div class="controls">
     <span class="last-updated" id="last-updated"></span>
-    <button class="refresh-btn" onclick="loadData()">&#8635; refresh</button>
   </div>
 </header>
-
-<div class="filter-bar">
-  <span class="filter-label">filter</span>
-  <div id="cat-filters" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
-</div>
 
 <div id="status">Loading events...</div>
 <div id="board"></div>
@@ -461,7 +405,7 @@ const CAT_COLORS = {
 
 function catColor(cat) { return CAT_COLORS[(cat||'').toLowerCase()] || CAT_COLORS.other; }
 
-let allEvents = [], activeFilters = new Set();
+let allEvents = [];
 
 async function loadData() {
   document.getElementById('status').textContent = 'Loading...';
@@ -472,7 +416,6 @@ async function loadData() {
     const text = await res.text();
     allEvents = parseCSV(text);
     document.getElementById('last-updated').textContent = 'updated ' + new Date().toLocaleTimeString();
-    buildFilters();
     render();
   } catch(err) {
     document.getElementById('status').textContent = 'Could not load data.';
@@ -480,27 +423,31 @@ async function loadData() {
 }
 
 function parseCSV(text) {
-  const lines = text.trim().split('\n');
-  if (lines.length < 2) return [];
-  const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g,'').toLowerCase().replace(/ /g,'_'));
-  return lines.slice(1).map(line => {
-    const cols = splitCSV(line);
+  const rows = splitCSV(text);
+  if (rows.length < 2) return [];
+  const headers = rows[0].map(h => h.trim().toLowerCase().replace(/ /g,'_'));
+  return rows.slice(1).map(cols => {
     const obj = {};
-    headers.forEach((h,i) => obj[h] = (cols[i]||'').trim().replace(/^"|"$/g,''));
+    headers.forEach((h,i) => obj[h] = (cols[i]||'').trim());
     return obj;
   }).filter(e => e.event_name);
 }
 
-function splitCSV(line) {
-  const out = []; let cur = '', inQ = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (c === '"') inQ = !inQ;
-    else if (c === ',' && !inQ) { out.push(cur); cur = ''; }
-    else cur += c;
+// Splits the whole file at once so quoted cells can contain commas, quotes and line breaks
+function splitCSV(text) {
+  const rows = []; let row = [], cur = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      if (inQ && text[i+1] === '"') { cur += '"'; i++; }
+      else inQ = !inQ;
+    }
+    else if (c === ',' && !inQ) { row.push(cur); cur = ''; }
+    else if (c === '\n' && !inQ) { row.push(cur); rows.push(row); row = []; cur = ''; }
+    else if (c !== '\r') cur += c;
   }
-  out.push(cur);
-  return out;
+  row.push(cur); rows.push(row);
+  return rows;
 }
 
 function gf(e, ...keys) { for (const k of keys) if (e[k]) return e[k]; return ''; }
@@ -531,57 +478,6 @@ function isHighlighted(e) {
   return h && h.trim().length > 0;
 }
 
-function buildFilters() {
-  const cats = [...new Set(allEvents.map(e => gf(e,'category')).filter(Boolean))];
-  activeFilters = new Set(cats);
-  const container = document.getElementById('cat-filters');
-  container.innerHTML = '';
-
-  // "all" chip
-  const allChip = document.createElement('span');
-  allChip.className = 'cat-chip active';
-  allChip.id = 'chip-all';
-  allChip.textContent = 'all';
-  allChip.style.cssText = `background:#ffffff18;border-color:#ffffff44;color:var(--text)`;
-  allChip.onclick = () => {
-    activeFilters = new Set(cats);
-    syncChips();
-    render();
-  };
-  container.appendChild(allChip);
-
-  cats.forEach(cat => {
-    const chip = document.createElement('span');
-    chip.className = 'cat-chip active';
-    chip.dataset.cat = cat;
-    chip.textContent = cat;
-    const c = catColor(cat);
-    chip.style.cssText = `background:${c}22;border-color:${c};color:${c}`;
-    chip.onclick = () => {
-      const isIsolated = activeFilters.size === 1 && activeFilters.has(cat);
-      if (isIsolated) {
-        // already isolated — clicking again restores all
-        activeFilters = new Set(cats);
-      } else {
-        // isolate this category
-        activeFilters = new Set([cat]);
-      }
-      syncChips();
-      render();
-    };
-    container.appendChild(chip);
-  });
-}
-
-function syncChips() {
-  const cats = [...document.querySelectorAll('[data-cat]')].map(el => el.dataset.cat);
-  const allActive = activeFilters.size === cats.length;
-  document.getElementById('chip-all').classList.toggle('active', allActive);
-  document.querySelectorAll('[data-cat]').forEach(chip => {
-    chip.classList.toggle('active', activeFilters.has(chip.dataset.cat));
-  });
-}
-
 function categorize(events) {
   const today = new Date(); today.setHours(0,0,0,0);
   const now = new Date();
@@ -600,9 +496,6 @@ function categorize(events) {
 
     const endD = new Date(end); endD.setHours(23,59,59);
     if (endD < today) return; // past
-
-    const cat = gf(e,'category');
-    if (cat && !activeFilters.has(cat)) return;
 
     const startD = new Date(start); startD.setHours(0,0,0,0);
 
@@ -772,7 +665,7 @@ function openModal(e) {
   document.getElementById('modal-meta').innerHTML = meta;
   document.getElementById('modal-notes').textContent = gf(e,'notes');
   const linkEl = document.getElementById('modal-link');
-  if (link) { linkEl.href = link; linkEl.textContent = '&#128279; More info \u2192'; linkEl.style.display='inline'; }
+  if (link) { linkEl.href = link; linkEl.textContent = '\u{1F517} More info \u2192'; linkEl.style.display='inline'; }
   else linkEl.style.display = 'none';
   document.getElementById('modal').classList.add('open');
 }
