@@ -12,7 +12,7 @@
       --surface2: #1e2029;
       --border: #2a2d3a;
       --text: #e4e6f0;
-      --muted: #6b7090;
+      --muted: #a9aec8;
       --accent: #7b9cff;
       --on-now: #2dba8c;
       --on-now-dim: #1a3d30;
@@ -72,26 +72,26 @@
     }
 
     .last-updated {
-      font-size: 0.72rem;
+      font-size: 0.9rem;
       color: var(--muted);
       letter-spacing: 0.04em;
     }
 
     /* Section headers */
     .section {
-      margin-bottom: 32px;
+      margin-bottom: 24px;
     }
 
     .section-header {
       display: flex;
       align-items: center;
       gap: 12px;
-      margin-bottom: 14px;
+      margin-bottom: 10px;
     }
 
     .section-title {
       font-family: 'Fraunces', serif;
-      font-size: 0.95rem;
+      font-size: 1.2rem;
       font-weight: 300;
       font-style: italic;
       color: var(--muted);
@@ -106,7 +106,7 @@
     }
 
     .section-count {
-      font-size: 0.68rem;
+      font-size: 0.85rem;
       color: var(--muted);
       background: var(--surface2);
       border: 1px solid var(--border);
@@ -136,7 +136,11 @@
     }
 
     /* Cards */
-    .cards { display: flex; flex-direction: column; gap: 6px; }
+    .cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+
+    @media (min-width: 1100px) {
+      .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
+    }
 
     .event-card {
       background: var(--surface);
@@ -175,20 +179,20 @@
 
     /* Date block */
     .date-block {
-      min-width: 48px;
+      min-width: 64px;
       text-align: center;
       flex-shrink: 0;
     }
 
     .date-block .month {
-      font-size: 0.62rem;
+      font-size: 0.8rem;
       text-transform: uppercase;
       color: var(--muted);
       letter-spacing: 0.1em;
     }
 
     .date-block .day {
-      font-size: 1.25rem;
+      font-size: 1.5rem;
       font-family: 'Fraunces', serif;
       font-weight: 600;
       line-height: 1;
@@ -196,7 +200,7 @@
     }
 
     .date-block .end-date {
-      font-size: 0.6rem;
+      font-size: 0.78rem;
       color: var(--muted);
       margin-top: 2px;
       line-height: 1.2;
@@ -208,7 +212,7 @@
     .event-info { flex: 1; min-width: 0; }
 
     .event-name {
-      font-size: 0.92rem;
+      font-size: 1.15rem;
       font-weight: 500;
       margin-bottom: 2px;
       color: var(--text);
@@ -221,13 +225,13 @@
     .event-meta {
       display: flex;
       gap: 14px;
-      font-size: 0.75rem;
+      font-size: 0.95rem;
       color: var(--muted);
       flex-wrap: wrap;
     }
 
     .event-notes {
-      font-size: 0.72rem;
+      font-size: 0.95rem;
       color: var(--muted);
       margin-top: 2px;
       font-style: italic;
@@ -242,8 +246,10 @@
       flex-shrink: 0;
     }
 
+    .badges { display: flex; align-items: center; gap: 8px; }
+
     .cat-badge {
-      font-size: 0.65rem;
+      font-size: 0.8rem;
       font-weight: 500;
       text-transform: uppercase;
       letter-spacing: 0.07em;
@@ -254,7 +260,7 @@
     }
 
     .countdown {
-      font-size: 0.65rem;
+      font-size: 0.9rem;
       color: var(--muted);
       white-space: nowrap;
       letter-spacing: 0.04em;
@@ -264,7 +270,7 @@
     .countdown.on-now-label { color: var(--on-now); font-weight: 500; }
 
     .highlight-badge {
-      font-size: 0.65rem;
+      font-size: 0.95rem;
       font-weight: 700;
       color: var(--highlight);
       letter-spacing: 0.08em;
@@ -400,26 +406,53 @@ const CAT_COLORS = {
   'opera':        '#818cf8',
   'concert':      '#f43f5e',
   'visits':       '#60a5fa',
+  'softball':     '#22d3ee',
   'other': '#94a3b8'
 };
 
 function catColor(cat) { return CAT_COLORS[(cat||'').toLowerCase()] || CAT_COLORS.other; }
 
-let allEvents = [];
+let allEvents = [], lastLoaded = null, retryTimer = null;
+
+const CACHE_KEY = 'kc-events-cache';
 
 async function loadData() {
-  document.getElementById('status').textContent = 'Loading...';
-  document.getElementById('status').style.display = 'block';
-  document.getElementById('board').innerHTML = '';
+  const label = document.getElementById('last-updated');
   try {
-    const res = await fetch(CSV_URL + '&t=' + Date.now());
+    const res = await fetch(CSV_URL + '&t=' + Date.now(), { signal: AbortSignal.timeout(30000) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
     const text = await res.text();
-    allEvents = parseCSV(text);
-    document.getElementById('last-updated').textContent = 'updated ' + new Date().toLocaleTimeString();
-    render();
-  } catch(err) {
-    document.getElementById('status').textContent = 'Could not load data.';
+    const events = parseCSV(text);
+    if (!events.length) throw new Error('no events in response');
+    allEvents = events;
+    lastLoaded = new Date();
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ text, time: lastLoaded.getTime() })); } catch (err) {}
+    label.textContent = 'updated ' + timeLabel(lastLoaded);
+  } catch (err) {
+    // Keep showing the last good list and try again soon
+    if (!allEvents.length) restoreCache();
+    label.textContent = lastLoaded ? 'offline \u00b7 last updated ' + timeLabel(lastLoaded) : 'offline';
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(loadData, 30 * 1000);
+    if (!allEvents.length) {
+      document.getElementById('status').textContent = 'Could not load data. Retrying...';
+      return;
+    }
   }
+  render();
+}
+
+function restoreCache() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CACHE_KEY));
+    if (saved) { allEvents = parseCSV(saved.text); lastLoaded = new Date(saved.time); }
+  } catch (err) {}
+}
+
+function timeLabel(d) {
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === new Date().toDateString()
+    ? time : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ', ' + time;
 }
 
 function parseCSV(text) {
@@ -487,7 +520,7 @@ function categorize(events) {
   const nextMonthStart = new Date(now.getFullYear(), now.getMonth()+1, 1);
   const nextMonthEnd   = new Date(now.getFullYear(), now.getMonth()+2, 0);
 
-  const onNow = [], thisMonth = [], nextMonth = [], later = [];
+  const onNow = [], thisWeek = [], thisMonth = [], nextMonth = [], later = [];
 
   events.forEach(e => {
     const start = pd(gf(e,'start_date'));
@@ -503,6 +536,8 @@ function categorize(events) {
     const isMultiDay = end && end.getTime() !== start.getTime();
     if (startD <= today && endD >= today) {
       onNow.push(e);
+    } else if (startD > today && daysUntil(startD) <= 7) {
+      thisWeek.push(e);
     } else if (startD >= thisMonthStart && startD <= thisMonthEnd) {
       thisMonth.push(e);
     } else if (startD >= nextMonthStart && startD <= nextMonthEnd) {
@@ -515,6 +550,7 @@ function categorize(events) {
   const byDate = (a, b) => pd(gf(a,'start_date')) - pd(gf(b,'start_date'));
   return {
     onNow:     onNow.sort(byDate),
+    thisWeek:  thisWeek.sort(byDate),
     thisMonth: thisMonth.sort(byDate),
     nextMonth: nextMonth.sort(byDate),
     later:     later.sort(byDate),
@@ -544,18 +580,20 @@ function countdownLabel(e) {
 }
 
 function render() {
-  const { onNow, thisMonth, nextMonth, later } = categorize(allEvents);
+  const { onNow, thisWeek, thisMonth, nextMonth, later } = categorize(allEvents);
   const board = document.getElementById('board');
   const status = document.getElementById('status');
-  const total = onNow.length + thisMonth.length + nextMonth.length + later.length;
+  const total = onNow.length + thisWeek.length + thisMonth.length + nextMonth.length + later.length;
   status.style.display = total ? 'none' : 'block';
-  if (!total) { status.textContent = 'No upcoming events.'; return; }
-  board.innerHTML = '';
+  if (!total) { board.replaceChildren(); status.textContent = 'No upcoming events.'; return; }
+  const sections = [];
 
-  if (onNow.length)     board.appendChild(makeSection('on now', onNow, true));
-  if (thisMonth.length) board.appendChild(makeSection('this month', thisMonth));
-  if (nextMonth.length) board.appendChild(makeSection('next month', nextMonth));
-  if (later.length)     board.appendChild(makeSection('later', later));
+  if (onNow.length)     sections.push(makeSection('on now', onNow, true));
+  if (thisWeek.length)  sections.push(makeSection('this week', thisWeek));
+  if (thisMonth.length) sections.push(makeSection('later this month', thisMonth));
+  if (nextMonth.length) sections.push(makeSection('next month', nextMonth));
+  if (later.length)     sections.push(makeSection('later', later));
+  board.replaceChildren(...sections);
 }
 
 function makeSection(title, events, isOnNow = false) {
@@ -635,8 +673,10 @@ function makeCard(e, isOnNow) {
       ${notes ? `<div class="event-notes">${notes}</div>` : ''}
     </div>
     <div class="card-right">
+      <div class="badges">
       ${highlighted ? `<span class="highlight-badge">★</span>` : ''}
       ${cat ? `<span class="cat-badge" style="background:${color}20;color:${color};border-color:${color}44">${cat}</span>` : ''}
+      </div>
       <span class="countdown ${cd.cls}">${cd.text}</span>
     </div>
   `;
@@ -676,6 +716,43 @@ function closeModalOverlay(e) {
 
 loadData();
 setInterval(loadData, 5 * 60 * 1000);
+
+// Auto-scroll: only on wide screens, and only when the list doesn't fit
+const SCROLL_SPEED = 30;      // pixels per second
+const SCROLL_PAUSE = 15000;   // wait at the top and bottom
+let scrollPos = 0, atEnd = false, resumeAt = Date.now() + SCROLL_PAUSE;
+
+setInterval(() => {
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  if (window.innerWidth < 1100 || max <= 4) { atEnd = false; return; }
+  if (Date.now() < resumeAt || document.getElementById('modal').classList.contains('open')) return;
+  if (atEnd) {
+    atEnd = false;
+    window.scrollTo(0, 0);
+    resumeAt = Date.now() + SCROLL_PAUSE;
+    return;
+  }
+  // scrollY can be rounded, so keep the exact position unless something else moved the page
+  if (Math.abs(window.scrollY - scrollPos) > 2) scrollPos = window.scrollY;
+  scrollPos = Math.min(scrollPos + SCROLL_SPEED / 30, max);
+  window.scrollTo(0, scrollPos);
+  if (scrollPos >= max - 1) { atEnd = true; resumeAt = Date.now() + SCROLL_PAUSE; }
+}, 1000 / 30);
+
+// Leave the page alone for a minute if someone is using it
+['wheel', 'touchstart', 'mousedown', 'keydown'].forEach(type =>
+  window.addEventListener(type, () => { atEnd = false; resumeAt = Date.now() + 60000; }, { passive: true }));
+
+// Reload once a night after 3am to pick up layout changes, but only if the site is reachable
+const loadedOn = new Date().toDateString();
+setInterval(async () => {
+  const now = new Date();
+  if (now.toDateString() === loadedOn || now.getHours() < 3) return;
+  try {
+    const res = await fetch(location.href, { cache: 'no-store', signal: AbortSignal.timeout(30000) });
+    if (res.ok) location.reload();
+  } catch (err) {}
+}, 60 * 1000);
 </script>
 </body>
 </html>
